@@ -47,7 +47,7 @@
 
     <ItemGroup>
         <PackageReference Include="Soenneker.Playwrights.Extensions.Stealth" Version="11.0.225" />
-        <PackageReference Include="Soenneker.Playwrights.Installation" Version="11.0.289" />
-        <PackageReference Include="Soenneker.Utils.Json" Version="11.0.2824" />
+        <PackageReference Include="Soenneker.Playwrights.Installation" Version="11.0.290" />
+        <PackageReference Include="Soenneker.Utils.Json" Version="11.0.2825" />
     </ItemGroup>
 </Project>
