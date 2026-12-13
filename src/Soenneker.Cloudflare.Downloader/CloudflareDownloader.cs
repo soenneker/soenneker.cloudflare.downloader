@@ -77,7 +77,8 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
                 page.SetDefaultNavigationTimeout(request.TimeoutMs);
                 page.SetDefaultTimeout(request.TimeoutMs);
 
-                _logger.LogDebug("Navigating to {Url} with wait strategy {WaitUntil}", request.Url, request.WaitUntil);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                    _logger.LogDebug("Navigating to {Url} with wait strategy {WaitUntil}", request.Url, request.WaitUntil);
 
                 IResponse? response = await page.GotoAsync(request.Url, new PageGotoOptions
                                                 {
@@ -94,7 +95,8 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
 
                 if (request.WaitForSelector.HasContent())
                 {
-                    _logger.LogDebug("Waiting for selector {Selector}", request.WaitForSelector);
+                    if (_logger.IsEnabled(LogLevel.Debug))
+                        _logger.LogDebug("Waiting for selector {Selector}", request.WaitForSelector);
 
                     await page.WaitForSelectorAsync(request.WaitForSelector, new PageWaitForSelectorOptions
                               {
