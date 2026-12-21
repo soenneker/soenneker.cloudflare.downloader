@@ -24,6 +24,23 @@ namespace Soenneker.Cloudflare.Downloader;
 /// <inheritdoc cref="ICloudflareDownloader" />
 public sealed class CloudflareDownloader : ICloudflareDownloader
 {
+    private static readonly Action<ILogger, string?, Exception?> _logStartPage =
+        LoggerMessage.Define<string?>(LogLevel.Information, default, "Starting browser download for {Url}");
+    private static readonly Action<ILogger, string?, WaitUntilState, Exception?> _logNavigate =
+        LoggerMessage.Define<string?, WaitUntilState>(LogLevel.Debug, default, "Navigating to {Url} with wait strategy {WaitUntil}", new LogDefineOptions { SkipEnabledCheck = true });
+    private static readonly Action<ILogger, string?, Exception?> _logWaitForSelector =
+        LoggerMessage.Define<string?>(LogLevel.Debug, default, "Waiting for selector {Selector}", new LogDefineOptions { SkipEnabledCheck = true });
+    private static readonly Action<ILogger, string?, bool, int?, string?, int, Exception?> _logPageComplete =
+        LoggerMessage.Define<string?, bool, int?, string?, int>(LogLevel.Information, default, "Completed browser download for {Url}. Success: {Success}, Status: {StatusCode}, FinalUrl: {FinalUrl}, HtmlLength: {HtmlLength}");
+    private static readonly Action<ILogger, string?, Exception?> _logPageFailed =
+        LoggerMessage.Define<string?>(LogLevel.Error, default, "Error downloading page from {Url}");
+    private static readonly Action<ILogger, string?, Exception?> _logStartFile =
+        LoggerMessage.Define<string?>(LogLevel.Information, default, "Starting file download for {Url}");
+    private static readonly Action<ILogger, string?, bool, int, int, Exception?> _logFileComplete =
+        LoggerMessage.Define<string?, bool, int, int>(LogLevel.Information, default, "Completed file download for {Url}. Success: {Success}, Status: {StatusCode}, Size: {Size}");
+    private static readonly Action<ILogger, string?, Exception?> _logFileFailed =
+        LoggerMessage.Define<string?>(LogLevel.Error, default, "Error downloading file from {Url}");
+
     private const int _defaultTimeoutMs = 60_000;
     private const int _defaultPostNavigationDelayMs = 250;
 
@@ -53,7 +70,7 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
             throw new ArgumentException("URL must be a valid absolute HTTP or HTTPS URL.", nameof(request));
         }
 
-        _logger.LogInformation("Starting browser download for {Url}", request.Url);
+        _logStartPage(_logger, request.Url, null);
 
         await _playwrightInstallationUtil.EnsureInstalled(cancellationToken)
                                          .NoSync();
@@ -78,7 +95,7 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
                 page.SetDefaultTimeout(request.TimeoutMs);
 
                 if (_logger.IsEnabled(LogLevel.Debug))
-                    _logger.LogDebug("Navigating to {Url} with wait strategy {WaitUntil}", request.Url, request.WaitUntil);
+                    _logNavigate(_logger, request.Url, request.WaitUntil, null);
 
                 IResponse? response = await page.GotoAsync(request.Url, new PageGotoOptions
                                                 {
@@ -96,7 +113,7 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
                 if (request.WaitForSelector.HasContent())
                 {
                     if (_logger.IsEnabled(LogLevel.Debug))
-                        _logger.LogDebug("Waiting for selector {Selector}", request.WaitForSelector);
+                        _logWaitForSelector(_logger, request.WaitForSelector, null);
 
                     await page.WaitForSelectorAsync(request.WaitForSelector, new PageWaitForSelectorOptions
                               {
@@ -138,9 +155,7 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
                 bool success = response?.Ok ?? false;
                 string? contentType = GetContentType(response);
 
-                _logger.LogInformation(
-                    "Completed browser download for {Url}. Success: {Success}, Status: {StatusCode}, FinalUrl: {FinalUrl}, HtmlLength: {HtmlLength}",
-                    request.Url, success, statusCode, finalUrl, html.Length);
+                _logPageComplete(_logger, request.Url, success, statusCode, finalUrl, html.Length, null);
 
                 return new CloudflareDownloadResult
                 {
@@ -169,7 +184,7 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error downloading page from {Url}", request.Url);
+            _logPageFailed(_logger, request.Url, ex);
 
             return new CloudflareDownloadResult
             {
@@ -218,7 +233,7 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
             throw new ArgumentException("URL must be a valid absolute HTTP or HTTPS URL.", nameof(request));
         }
 
-        _logger.LogInformation("Starting file download for {Url}", request.Url);
+        _logStartFile(_logger, request.Url, null);
 
         await _playwrightInstallationUtil.EnsureInstalled(cancellationToken)
                                          .NoSync();
@@ -265,8 +280,7 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
                 string? contentType = GetContentType(response);
                 string? suggestedFileName = GetSuggestedFileName(response);
 
-                _logger.LogInformation("Completed file download for {Url}. Success: {Success}, Status: {StatusCode}, Size: {Size}", request.Url, response.Ok,
-                    response.Status, body.Length);
+                _logFileComplete(_logger, request.Url, response.Ok, response.Status, body.Length, null);
 
                 var result = new CloudflareFileDownloadResult
                 {
@@ -307,7 +321,7 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error downloading file from {Url}", request.Url);
+            _logFileFailed(_logger, request.Url, ex);
 
             return new CloudflareFileDownloadResult
             {
@@ -425,12 +439,8 @@ public sealed class CloudflareDownloader : ICloudflareDownloader
             if (!m.Success)
                 return null;
 
-            string? name = m.Groups[1].Success
-                ? m.Groups[1]
-                   .Value.Trim()
-                : m.Groups[2]
-                   .Value.Trim();
-            return name.IsNullOrWhiteSpace() ? null : name;
+            ReadOnlySpan<char> name = (m.Groups[1].Success ? m.Groups[1] : m.Groups[2]).ValueSpan.Trim();
+            return name.IsEmpty ? null : name.ToString();
         }
         catch
         {
